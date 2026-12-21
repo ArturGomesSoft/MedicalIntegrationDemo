@@ -16,6 +16,8 @@ namespace Hl7ClientDemo
                 .Bind(builder.Configuration.GetSection(Hl7ClientOptions.SectionName))
                 .Validate(o => !string.IsNullOrWhiteSpace(o.Host), "Host is required.")
                 .Validate(o => o.Port is >= 1 and <= 65535, "Invalid TCP port.")
+                .Validate(o => o.AckTimeoutSeconds is >= 1 and <= 300, "ACK timeout must be between 1 and 300 seconds.")
+                .Validate(o => o.MaxAckSizeBytes is >= 1024 and <= 65536, "Maximum ACK size must be between 1 KB and 64 KB.")
                 .ValidateOnStart();
 
             // Register the client
