@@ -33,86 +33,6 @@ namespace MedicalIntegrationDemo
 
                     await HandleClientAsync(client, stoppingToken);
 
-
-                    //using var stream = client.GetStream();
-                    //using var buffer = new MemoryStream();
-
-                    //bool started = false;
-
-                    //while (!stoppingToken.IsCancellationRequested)
-                    //{
-                    //    int value = stream.ReadByte();
-
-                    //    if (value == -1)
-                    //        break;
-
-                    //    // Would this byte indicate the start of a new HL7 message? If so,
-                    //    // we should reset the buffer and start collecting data.
-                    //    if (value == 0x0B)
-                    //    {
-                    //        started = true;
-                    //        buffer.SetLength(0);
-                    //        continue;
-                    //    }
-
-                    //    // If there's no starting point, we should ignore the data until we receive a start byte
-                    //    if (!started)
-                    //        continue;
-
-                    //    if (value == 0x1C)
-                    //    {
-                    //        // Read the next byte to ensure it's the correct terminator for MLLP
-                    //        int terminator = stream.ReadByte();
-                    //        if (terminator != 0x0D)
-                    //            throw new InvalidDataException("Invalid MLLP terminator.");
-                    //        string hl7 = Encoding.UTF8.GetString(buffer.ToArray());
-                    //        Console.WriteLine();
-                    //        Console.WriteLine("=== HL7 RECEIVED ===");
-                    //        Console.WriteLine(hl7.Replace("\r", Environment.NewLine));
-
-                    //        // Process the incoming message and generate an ACK
-                    //        string ack = _processor.Process(hl7);
-
-                    //        // Encode the ACK as an MLLP frame
-                    //        byte[] ackPayload = Encoding.UTF8.GetBytes(ack);
-
-                    //        // Prepare the MLLP frame with the size of payload + 3 bytes for the start and end delimiters
-                    //        byte[] ackFrame = new byte[ackPayload.Length + 3];
-
-                    //        // Add a start delimiter
-                    //        ackFrame[0] = 0x0B;
-
-                    //        // Copy the bytes from the pauload into the frame, starting at index 1 (the 0 index has the start delimiter)
-                    //        Array.Copy(ackPayload, 0, ackFrame, 1, ackPayload.Length);
-
-                    //        // Finalize the MLLP frame with the end delimiters
-                    //        ackFrame[^2] = 0x1C;
-                    //        ackFrame[^1] = 0x0D;
-
-
-                    //        // Log the outgoing ACK and MLLP frame boundaries
-                    //        Console.WriteLine("=== OUTGOING ACK ===");
-                    //        Console.WriteLine(ack.Replace("\r", Environment.NewLine));
-
-                    //        Console.WriteLine($"Frame length: {ackFrame.Length}");
-                    //        Console.WriteLine($"First byte: 0x{ackFrame[0]:X2}");
-                    //        Console.WriteLine($"Last two bytes: 0x{ackFrame[^2]:X2} 0x{ackFrame[^1]:X2}");
-
-                    //        // Send the ACK through the same TCP connection
-                    //        await stream.WriteAsync(ackFrame, stoppingToken);
-                    //        await stream.FlushAsync(stoppingToken);
-
-                    //        Console.WriteLine("HL7 ACK (Acknowledgment) sent.");
-
-                    //        // Since the measage is terminated and processed, we can break out of
-                    //        // the inner loop to wait for the next message.
-                    //        break;
-                    //    }
-
-                    //    // If we reach here, it means we're in the middle of reading an HL7 message,
-                    //    // so we should add the byte to our buffer
-                    //    buffer.WriteByte((byte)value);
-                    //}
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -134,7 +54,6 @@ namespace MedicalIntegrationDemo
                 Console.WriteLine("HL7 MLLP server stopped.");
             }
         }
-
 
         private async Task HandleClientAsync(TcpClient? client, CancellationToken stoppingToken)
         {
@@ -186,7 +105,7 @@ namespace MedicalIntegrationDemo
                     Console.WriteLine(hl7.Replace("\r", Environment.NewLine));
 
                     // Process the incoming message and generate an ACK
-                    string ack = _processor.Process(hl7);
+                    string ack = await _processor.ProcessAsync(hl7, stoppingToken);
 
                     // Encode the ACK as an MLLP frame
                     byte[] ackPayload = Encoding.UTF8.GetBytes(ack);
