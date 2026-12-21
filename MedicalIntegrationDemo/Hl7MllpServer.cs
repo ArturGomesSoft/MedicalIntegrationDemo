@@ -8,15 +8,11 @@ using System.Text;
 
 namespace MedicalIntegrationDemo
 {
-    public class Hl7MllpServer : BackgroundService
+    public class Hl7MllpServer(IOptions<Hl7ServerOptions> options, Hl7MessageProcessor processor) : BackgroundService
     {
 
-        private readonly Hl7ServerOptions _options;
-
-        public Hl7MllpServer(IOptions<Hl7ServerOptions> options)
-        {
-            _options = options.Value;
-        }
+        private readonly Hl7ServerOptions _options = options.Value;
+        private readonly Hl7MessageProcessor _processor = processor;
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
@@ -65,11 +61,39 @@ namespace MedicalIntegrationDemo
                             // Read the next byte to ensure it's the correct terminator for MLLP
                             int terminator = stream.ReadByte();
                             if (terminator != 0x0D)
-                                throw new InvalidDataException("Terminador MLLP inválido.");
+                                throw new InvalidDataException("Invalid MLLP terminator.");
                             string hl7 = Encoding.UTF8.GetString(buffer.ToArray());
                             Console.WriteLine();
-                            Console.WriteLine("=== HL7 RECEBIDO ===");
+                            Console.WriteLine("=== HL7 RECEIVED ===");
                             Console.WriteLine(hl7.Replace("\r", Environment.NewLine));
+
+                            // Process the incoming message and generate an ACK
+                            string ack = _processor.Process(hl7);
+
+                            // Encode the ACK as an MLLP frame
+                            byte[] ackPayload = Encoding.UTF8.GetBytes(ack);
+                            
+                            // Prepare the MLLP frame with the size of payload + 3 bytes for the start and end delimiters
+                            byte[] ackFrame = new byte[ackPayload.Length + 3];
+                            
+                            // Add a start delimiter
+                            ackFrame[0] = 0x0B;
+
+                            // Copy the bytes from the pauload into the frame, starting at index 1 (the 0 index has the start delimiter)
+                            Array.Copy(ackPayload, 0, ackFrame, 1, ackPayload.Length);
+
+                            // Finalize the MLLP frame with the end delimiters
+                            ackFrame[^2] = 0x1C;
+                            ackFrame[^1] = 0x0D;
+
+                            // Send the ACK through the same TCP connection
+                            await stream.WriteAsync(ackFrame, stoppingToken);
+                            await stream.FlushAsync(stoppingToken);
+
+                            Console.WriteLine("HL7 ACK (Acknowledgment) sent.");
+
+                            // Since the measage is terminated and processed, we can break out of
+                            // the inner loop to wait for the next message.
                             break;
                         }
 
@@ -83,13 +107,19 @@ namespace MedicalIntegrationDemo
             {
                 // Graceful shutdown, no action needed
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                throw;
+                // Send the exception to the console for debugging purposes
+                // In a production environment, you might want to have a logger and log this exception
+                // instead of writing it to the console.
+                Console.WriteLine("An error occurred while processing HL7 messages.");
+                Console.WriteLine(ex.Message);
             }
             finally
             {
+                // Stop the listener when the service is stopping
                 listener.Stop();
+                Console.WriteLine("HL7 MLLP server stopped.");
             }
         }
     }

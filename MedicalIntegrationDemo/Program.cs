@@ -23,6 +23,8 @@ namespace MedicalIntegrationDemo
 
             builder.Services.AddHostedService<Hl7MllpServer>();
 
+            builder.Services.AddSingleton<Hl7MessageProcessor>();
+
             var app = builder.Build();
             await app.RunAsync();
 
@@ -43,26 +45,26 @@ ORC|NW|ORD000456
 OBR|1|ORD000456||CTCHEST^TAC Torax^L
 """;
 
-            // HL7 utiliza \r para separar segmentos
+            // HL7 uses \r to separate segments
             hl7 = hl7.Replace("\r\n", "\r").Replace("\n", "\r");
 
-            // Criar o parser
+            // Create the parser
             var parser = new PipeParser();
 
-            // Interpretar a mensagem
+            // Parse the message
             var message = parser.Parse(hl7);
 
-            // Converter para a estrutura ORM_O01
+            // Convert to ORM_O01 structure
             var orderMessage = (ORM_O01)message;
 
-            // Extrair o paciente
+            // Extract the patient
             var patient = orderMessage.PATIENT.PID;
 
             string patientId = patient.GetPatientIdentifierList(0).IDNumber.Value;
             string lastName = patient.GetPatientName(0).FamilyName.Surname.Value;
             string firstName = patient.GetPatientName(0).GivenName.Value;
 
-            // Extrair o pedido
+            // Extract the order
             var order = orderMessage.GetORDER(0);
 
             string orderId = order.ORC.PlacerOrderNumber.EntityIdentifier.Value;
@@ -72,12 +74,12 @@ OBR|1|ORD000456||CTCHEST^TAC Torax^L
             string examDescription =
                 order.ORDER_DETAIL.OBR.UniversalServiceIdentifier.Text.Value;
 
-            // Mostrar resultados
+            // Display results
             Console.WriteLine("=== HL7 ORM^O01 ===");
-            Console.WriteLine($"Paciente: {firstName} {lastName}");
-            Console.WriteLine($"ID Paciente: {patientId}");
-            Console.WriteLine($"Pedido: {orderId}");
-            Console.WriteLine($"Operação: {orderControl}");
+            Console.WriteLine($"Patient: {firstName} {lastName}");
+            Console.WriteLine($"Patient ID: {patientId}");
+            Console.WriteLine($"Order: {orderId}");
+            Console.WriteLine($"Operation: {orderControl}");
             Console.WriteLine($"Exame: {examCode} - {examDescription}");
 
             // Identificador da mensagem original (MSH-10)

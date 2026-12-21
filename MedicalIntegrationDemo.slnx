@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="Hl7ClientDemo/Hl7ClientDemo.csproj" />
   <Project Path="MedicalIntegrationDemo/MedicalIntegrationDemo.csproj" />
 </Solution>
