@@ -1,15 +1,24 @@
 ﻿using Microsoft.Extensions.Options;
+using NHapi.Base.Parser;
+using NHapi.Model.V25.Message;
 using System.Net.Sockets;
 using System.Text;
 
 namespace Hl7ClientDemo
 {
-    public class Hl7MllpClient(IOptions<Hl7ClientOptions> options)
+    public class Hl7MllpClient(IOptions<Hl7ClientOptions> options, Hl7AckValidator ackValidator)
     {
         private readonly Hl7ClientOptions _options = options.Value;
+        private readonly Hl7AckValidator _ackValidator = ackValidator;
 
         public async Task SendAsync(string hl7, CancellationToken cancellationToken = default)
         {
+            // Extract the original message control ID from the HL7 message to validate the ACK later
+            var parser = new PipeParser();
+            string normalizedHl7 = hl7.Replace("\r\n", "\r").Replace("\n", "\r");
+            var originalMessage = (ORM_O01)parser.Parse(normalizedHl7);
+            var originalMessageId = originalMessage.MSH.MessageControlID.Value;
+
             // Normalize HL7 separators
             hl7 = hl7.Replace("\r\n", "\r")
                      .Replace("\n", "\r")
@@ -42,9 +51,14 @@ namespace Hl7ClientDemo
             // Receive the ACK with timeout and message size validation
             string ack = await ReadAckAsync(stream, cancellationToken);
 
+            // Validate the ACK against the original message
+            _ackValidator.Validate(ack, originalMessageId);
+
             Console.WriteLine();
             Console.WriteLine("=== HL7 ACK RECEIVED ===");
             Console.WriteLine(ack.Replace("\r", Environment.NewLine));
+
+            Console.ReadKey();
 
         }
 

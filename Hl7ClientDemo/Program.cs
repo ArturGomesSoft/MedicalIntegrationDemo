@@ -22,6 +22,8 @@ namespace Hl7ClientDemo
 
             // Register the client
             builder.Services.AddTransient<Hl7MllpClient>();
+            builder.Services.AddTransient<Hl7AckValidator>();
+
 
             using var host = builder.Build();
             await host.StartAsync();

@@ -42,15 +42,13 @@ namespace MedicalIntegrationDemo
 
             string originalMessageId = orderMessage.MSH.MessageControlID.Value;
 
-            // Build the HL7 acknowledgment
+            // Build the HL7 acknowledgment message
             string ack =
                 $"MSH|^~\\&|RIS|RADIOLOGIA|HIS|HOSPITAL|" +
                 $"{DateTime.UtcNow:yyyyMMddHHmmss}||ACK^O01|" +
                 $"{ackId}|P|2.5\r" +
                 $"MSA|AA|{originalMessageId}\r";
-
             return ack;
-
         }
     }
 }
