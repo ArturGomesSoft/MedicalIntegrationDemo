@@ -4,6 +4,8 @@ using NHapi.Base;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using MedicalIntegrationDemo.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace MedicalIntegrationDemo
 {
@@ -24,6 +26,10 @@ namespace MedicalIntegrationDemo
             builder.Services.AddHostedService<Hl7MllpServer>();
 
             builder.Services.AddSingleton<Hl7MessageProcessor>();
+
+            // Register the RIS database context
+            builder.Services.AddDbContext<RisDbContext>(options =>
+                options.UseSqlite(builder.Configuration.GetConnectionString("RisDatabase")));
 
             var app = builder.Build();
             await app.RunAsync();

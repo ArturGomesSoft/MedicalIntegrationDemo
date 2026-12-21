@@ -332,6 +332,11 @@ __pycache__/
 *.odx.cs
 *.xsd.cs
 
+# Local SQLite database files
+*.db
+*.db-wal
+*.db-shm
+
 # OpenCover UI analysis results
 OpenCover/
 
