@@ -31,8 +31,15 @@ namespace DicomEchoClient
 
             await client.AddRequestAsync(echoRequest);
 
-            // Create a Modality Worklist C-FIND request
-            var findRequest = DicomCFindRequest.CreateWorklistQuery(modality: "MR");
+            // Create a worklist query for CT examinations
+            var findRequest = DicomCFindRequest.CreateWorklistQuery(modality: "CT");
+
+            // Get the scheduled procedure step from the query
+            var scheduledStep = findRequest.Dataset.GetSequence(DicomTag.ScheduledProcedureStepSequence).Items[0];
+
+            // Request examinations scheduled for December 24, 2026
+            scheduledStep.AddOrUpdate(DicomTag.ScheduledProcedureStepStartDate, "20261224");
+
 
             findRequest.OnResponseReceived += (req, response) =>
             {

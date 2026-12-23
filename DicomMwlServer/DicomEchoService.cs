@@ -1,9 +1,10 @@
 ﻿using FellowOakDicom;
 using FellowOakDicom.Network;
-using Microsoft.Extensions.Logging;
-using System.Text;
 using MedicalIntegrationDemo.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using System.Globalization;
+using System.Text;
 
 namespace DicomMwlServer
 {
@@ -60,16 +61,19 @@ namespace DicomMwlServer
         public async IAsyncEnumerable<DicomCFindResponse> OnCFindRequestAsync(DicomCFindRequest request)
         {
 
-            // Read the requested modality from the C-FIND query
+            // Read the requested modality and scheduled date
             string requestedModality = string.Empty;
+            string requestedDate = string.Empty;
 
             if (request.Dataset.TryGetSequence(DicomTag.ScheduledProcedureStepSequence, out var sequence) && sequence.Items.Count > 0)
             {
-                requestedModality = sequence.Items[0].GetSingleValueOrDefault(DicomTag.Modality, string.Empty);
+                var step = sequence.Items[0];
+                requestedModality = step.GetSingleValueOrDefault(DicomTag.Modality, string.Empty);
+                requestedDate = step.GetSingleValueOrDefault(DicomTag.ScheduledProcedureStepStartDate, string.Empty);
             }
 
             Console.WriteLine($"Requested modality: {requestedModality}");
-
+            Console.WriteLine($"Requested date: {requestedDate}");
 
             // Create a database context for this C-FIND operation
             await using var dbContext = await _dbContextFactory.CreateDbContextAsync();
@@ -89,7 +93,20 @@ namespace DicomMwlServer
                 query = query.Where(o => o.Modality == requestedModality);
             }
 
-            // Ececute the filtered query
+            // Apply the scheduled date filter when provided
+            if (!string.IsNullOrWhiteSpace(requestedDate))
+            {
+                if (DateTime.TryParseExact(requestedDate, "yyyyMMdd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var scheduledDate))
+                {
+                    // We should get the items for the whole day, from 00:00:00 until 23:59:59
+                    var nextDay = scheduledDate.AddDays(1);
+                    query = query.Where(o =>
+                        o.ScheduledDateTime >= scheduledDate &&
+                        o.ScheduledDateTime < nextDay);
+                }
+            }
+
+            // Execute the filtered query
             var orders = await query.ToListAsync();
             Console.WriteLine($"Matching RIS orders: {orders.Count}");
 
