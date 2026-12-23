@@ -1,7 +1,11 @@
-﻿using FellowOakDicom;
-using Microsoft.Extensions.Hosting;
-using DicomMwlServer;
+﻿using DicomMwlServer;
+using FellowOakDicom;
+using MedicalIntegrationDemo.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+
 namespace DicomMwlServer
 {
     internal class Program
@@ -12,6 +16,12 @@ namespace DicomMwlServer
 
             // Register fo-dicom services
             builder.Services.AddFellowOakDicom();
+
+            // Register the RIS database context factory
+            var connectionString = builder.Configuration.GetConnectionString("RisDatabase") ?? throw new InvalidOperationException("RIS database connection string is missing.");
+
+            builder.Services.AddDbContextFactory<RisDbContext>(options => options.UseSqlite(connectionString));
+
 
             // Bind and validate server configuration
             builder.Services

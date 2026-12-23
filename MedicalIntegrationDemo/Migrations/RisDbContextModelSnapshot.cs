@@ -33,6 +33,9 @@ namespace MedicalIntegrationDemo.Migrations
                     b.Property<string>("FillerOrderNumber")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("Modality")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("OrderControl")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -53,6 +56,12 @@ namespace MedicalIntegrationDemo.Migrations
 
                     b.Property<string>("ProcedureDescription")
                         .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ScheduledDateTime")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ScheduledProcedureStepId")
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");

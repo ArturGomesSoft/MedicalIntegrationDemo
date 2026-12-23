@@ -9,8 +9,13 @@
 
   <ItemGroup>
     <PackageReference Include="fo-dicom" Version="5.2.6" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
     <PackageReference Include="Microsoft.Extensions.Hosting" Version="11.0.1" />
     <PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\MedicalIntegrationDemo\MedicalIntegrationDemo.csproj" />
   </ItemGroup>
 
   <ItemGroup>

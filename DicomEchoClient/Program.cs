@@ -22,19 +22,52 @@ namespace DicomEchoClient
                 "MWL_SCP");
 
             // Create a C-ECHO request
-            var request = new DicomCEchoRequest();
+            var echoRequest = new DicomCEchoRequest();
 
-            request.OnResponseReceived += (req, response) =>
+            echoRequest.OnResponseReceived += (req, response) =>
             {
                 Console.WriteLine($"C-ECHO response: {response.Status}");
             };
 
-            // Send the verification request
-            await client.AddRequestAsync(request);
+            await client.AddRequestAsync(echoRequest);
+
+            // Create a Modality Worklist C-FIND request
+            var findRequest = DicomCFindRequest.CreateWorklistQuery(modality: "MR");
+
+            findRequest.OnResponseReceived += (req, response) =>
+            {
+                Console.WriteLine($"C-FIND response: {response.Status}");
+
+                if (response.Status == DicomStatus.Pending &&
+                    response.Dataset != null)
+                {
+                    var dataset = response.Dataset;
+
+                    Console.WriteLine($"Patient: {dataset.GetSingleValueOrDefault(DicomTag.PatientName, string.Empty)}");
+
+                    Console.WriteLine($"Patient ID: {dataset.GetSingleValueOrDefault(DicomTag.PatientID, string.Empty)}");
+
+                    Console.WriteLine($"Accession Number: {dataset.GetSingleValueOrDefault(DicomTag.AccessionNumber, string.Empty)}");
+
+                    var sequence = dataset.GetSequence(DicomTag.ScheduledProcedureStepSequence);
+
+                    if (sequence.Items.Count > 0)
+                    {
+                        var step = sequence.Items[0];
+
+                        Console.WriteLine($"Modality: {step.GetSingleValueOrDefault(DicomTag.Modality, string.Empty)}");
+
+                        Console.WriteLine($"Procedure: {step.GetSingleValueOrDefault(DicomTag.ScheduledProcedureStepDescription, string.Empty)}");
+                    }
+                }
+            };
+
+            await client.AddRequestAsync(findRequest);
+
+            // Send both requests
             await client.SendAsync();
 
-            Console.WriteLine("C-ECHO test completed.");
-
+            Console.WriteLine("DICOM tests completed.");
             Console.WriteLine("Press any key to exit...");
             Console.ReadKey();
         }

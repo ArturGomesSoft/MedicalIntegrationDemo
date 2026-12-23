@@ -31,5 +31,13 @@ namespace MedicalIntegrationDemo.Models
 
         public Patient Patient { get; set; } = null!;
 
+        // Imaging modality (CT, MR, US, etc.)
+        public string? Modality { get; set; }
+
+        // Scheduled examination date and time
+        public DateTime? ScheduledDateTime { get; set; }
+
+        // Scheduled procedure step identifier
+        public string? ScheduledProcedureStepId { get; set; }
     }
 }
