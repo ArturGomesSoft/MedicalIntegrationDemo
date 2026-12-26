@@ -2,9 +2,9 @@
 
 **A hands-on healthcare interoperability project built with C# and .NET 10.**
 
-This repository explores how a hospital information system (HIS), radiology information system (RIS), imaging modality, and picture archiving and communication system (PACS) can exchange information using **HL7 v2, MLLP, DICOM, and Modality Worklist (MWL)**.
+This repository explores how a hospital information system (HIS), radiology information system (RIS), imaging modality, and picture archiving and communication system (PACS) can exchange information using **HL7 v2, MLLP, DICOM, Modality Worklist (MWL), and Modality Performed Procedure Step (MPPS)**.
 
-> **Status:** Educational prototype. HL7 order processing, RIS persistence, DICOM C-ECHO, and database-backed MWL C-FIND are implemented and tested. MPPS and image storage/PACS are planned, not yet implemented.
+> **Status:** Educational prototype. HL7 order processing, RIS persistence, DICOM C-ECHO, database-backed MWL C-FIND, and MPPS N-CREATE/N-SET with SQLite persistence are implemented and tested. DICOM C-STORE and PACS image storage remain future work.
 >
 > **Data:** Use fictional test patients and orders only. This project is not intended for clinical use.
 
@@ -18,7 +18,9 @@ flowchart LR
     CT[CT modality simulator\nDICOM client] -->|C-ECHO / MWL C-FIND| MWL[DicomMwlServer]
     MWL -->|EF Core read queries| DB
     MWL -->|MWL responses| CT
-    CT -.->|MPPS / C-STORE: planned| PACS[Future PACS component]
+    CT -->|MPPS N-CREATE / N-SET| MWL
+    MWL -->|MPPS status updates via EF Core| DB
+    CT -.->|C-STORE: planned| PACS[Future PACS component]
 ```
 
 ### Implemented components
@@ -27,10 +29,11 @@ flowchart LR
 | --- | --- | --- |
 | `MedicalIntegrationDemo` | Receive and process HL7 orders over MLLP, generate acknowledgements, persist RIS data | Implemented/tested |
 | Mirth Connect | Route HL7 messages to the application | Configured/tested |
-| SQLite RIS database | Store patients, imaging orders and processed HL7 message records | Implemented/tested |
-| `DicomMwlServer` | DICOM server supporting C-ECHO and MWL C-FIND | Implemented/tested |
-| Separate DICOM client | Exercise C-ECHO and C-FIND and print returned worklist items | Implemented/tested |
-| MPPS and PACS | Procedure progress and DICOM image storage | Planned |
+| SQLite RIS database | Store patients, imaging orders, processed HL7 messages, and performed procedure steps | Implemented/tested |
+| `DicomMwlServer` | DICOM server supporting C-ECHO, MWL C-FIND, and MPPS N-CREATE/N-SET | Implemented/tested |
+| `DicomEchoClient` | Exercise C-ECHO, date-filtered MWL C-FIND, MPPS N-CREATE, and N-SET | Implemented/tested |
+| MPPS persistence | Link MPPS instances to RIS imaging orders and store procedure state | Implemented/tested |
+| PACS / C-STORE | Receive and archive DICOM image instances | Planned |
 
 ## Technologies
 
@@ -48,6 +51,7 @@ The HL7 receiver accepts messages over MLLP and returns HL7 acknowledgements. Th
 - `Patient`: source-system patient identifier, assigning authority, name, birth date and sex.
 - `ImagingOrder`: placer/filler order identifiers, order control, procedure code and description, accession number, modality, scheduled date/time and scheduled procedure step ID.
 - `ProcessedHl7Message`: tracks message identity and acknowledgement information to support idempotent processing.
+- `PerformedProcedureStep`: stores an MPPS SOP Instance UID, linked RIS order, modality AE title, start/completion timestamps, and status.
 
 The database enforces a unique patient identity on `(AssigningAuthority, PatientIdentifier)` and a unique processed-message identity on `(SendingApplication, SendingFacility, MessageControlId)`.
 
@@ -114,6 +118,34 @@ Example patient: `SILVA^JOAO`, patient ID `123456` (fictional).
 
 A C-ECHO request also returned `Success` during the local tests.
 
+## DICOM MPPS (N-CREATE and N-SET)
+
+The DICOM server also negotiates the **Modality Performed Procedure Step** SOP Class. This educational implementation reports the execution state of a scheduled imaging procedure; it does not transfer medical images.
+
+- **N-CREATE:** the simulated modality sends a new MPPS SOP Instance UID, `IN PROGRESS` status, station AE title, and start date/time. The `ScheduledStepAttributesSequence` includes an accession number and requested/scheduled procedure identifiers. The server resolves the matching `ImagingOrder` and persists a `PerformedProcedureStep` before returning `Success`.
+- **N-SET:** the client uses **the same MPPS SOP Instance UID** to change the procedure from `IN PROGRESS` to `COMPLETED` (or `DISCONTINUED`). The server updates the existing SQLite row and responds after persistence.
+- **Persistence:** `MppsPersistenceService` uses `IDbContextFactory<RisDbContext>` to create a context per operation. The MPPS SOP Instance UID has a unique database index; the MPPS record has a foreign key to `ImagingOrder`.
+- **Typed statuses:** `MppsStatus` is an enum in C#. A custom EF Core value converter stores the DICOM-defined strings (`IN PROGRESS`, `COMPLETED`, `DISCONTINUED`) in SQLite, preserving compatibility with existing records.
+
+```mermaid
+sequenceDiagram
+    participant C as DICOM Client / Modality
+    participant S as DicomMwlServer
+    participant D as RIS SQLite
+    C->>S: N-CREATE (MPPS UID, IN PROGRESS, scheduled step)
+    S->>D: Find ImagingOrder by accession and insert MPPS
+    D-->>S: Saved
+    S-->>C: N-CREATE Success
+    C->>S: N-SET (same MPPS UID, COMPLETED)
+    S->>D: Update existing MPPS status and completion time
+    D-->>S: Saved
+    S-->>C: N-SET Success
+```
+
+**Verified local behavior:** N-CREATE returned `Success` and inserted a procedure associated with `ACC000459` / `ORD000459`; N-SET returned `Success` and updated that procedure to `COMPLETED`. The existing C-ECHO and C-FIND tests continued to succeed.
+
+**Known limitations:** this is not a complete DICOM MPPS conformance implementation. The test payload is simplified; validation of required attributes and referenced scheduled steps, time-zone interpretation, repeat-request behavior, concurrency, detailed DICOM failure statuses, and recovery handling need further work. The current test generates a new MPPS UID on each run, so each run creates a separate procedure.
+
 ## Running the prototype
 
 ### Prerequisites
@@ -153,6 +185,10 @@ Start the HL7 receiver and the configured Mirth Connect channel, then send a sui
 
 > **Note:** The exact project layout, launch profiles, package versions and Mirth channel configuration may vary. Review the checked-in project files before running the solution. The sample dates and records above are test fixtures, not live scheduling data.
 
+#### 5. Verify MPPS persistence
+
+After running the DICOM client, inspect `PerformedProcedureSteps` joined to `ImagingOrders` in the same SQLite database. Confirm that the new MPPS record is associated with accession `ACC000459`, has status `COMPLETED`, and has a completion timestamp. Do not reuse real patient data.
+
 ## Development roadmap
 
 - [x] HL7 v2/MLLP receiver and acknowledgements
@@ -165,7 +201,8 @@ Start the HL7 receiver and the configured Mirth Connect channel, then send a sui
 - [ ] Improve MWL query validation, date ranges and error handling
 - [ ] Populate scheduling fields through the HL7/RIS workflow rather than manual SQL updates
 - [ ] Refactor shared RIS entities/context into a reusable library
-- [ ] Implement MPPS (N-CREATE/N-SET) for procedure status
+- [x] Implement educational MPPS N-CREATE/N-SET with RIS-linked SQLite persistence
+- [ ] Harden MPPS validation, idempotency, concurrency, and DICOM error handling
 - [ ] Implement C-STORE and a minimal educational image archive
 - [ ] Add automated integration tests, logging and failure/recovery scenarios
 
@@ -182,11 +219,14 @@ Start the HL7 receiver and the configured Mirth Connect channel, then send a sui
 | C-ECHO | DICOM verification operation |
 | C-FIND | DICOM query operation |
 | MPPS | Modality Performed Procedure Step: reports procedure progress |
+| N-CREATE | DICOM operation used here to create an MPPS instance |
+| N-SET | DICOM operation used here to update an existing MPPS instance |
+| C-STORE | DICOM operation for sending image instances to a storage provider |
 | PACS | Picture Archiving and Communication System |
 
 ## Scope and safety
 
-This is a learning and demonstration project, **not a certified medical device or production clinical system**. It does not yet implement the full DICOM MWL matching semantics, clinical workflow safeguards, access control, auditability, secure transport or comprehensive validation required in a healthcare deployment. Use synthetic data only.
+This is a learning and demonstration project, **not a certified medical device or production clinical system**. It does not yet implement full DICOM MWL/MPPS conformance, clinical workflow safeguards, access control, auditability, secure transport or comprehensive validation required in a healthcare deployment. Use synthetic data only.
 
 ## License
 
