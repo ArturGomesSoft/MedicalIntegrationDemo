@@ -15,6 +15,7 @@ namespace MedicalIntegrationDemo.Data
         public DbSet<Patient> Patients => Set<Patient>();
         public DbSet<ImagingOrder> ImagingOrders => Set<ImagingOrder>();
         public DbSet<ProcessedHl7Message> ProcessedHl7Messages => Set<ProcessedHl7Message>();
+        public DbSet<PerformedProcedureStep> PerformedProcedureSteps => Set<PerformedProcedureStep>();
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -95,6 +96,23 @@ namespace MedicalIntegrationDemo.Data
                     m.MessageControlId
                 }).IsUnique();
             });
+
+            modelBuilder.Entity<PerformedProcedureStep>(entity =>
+            {
+                // Explicitly define the database table name
+                entity.ToTable("PerformedProcedureSteps");
+                entity.HasKey(p => p.Id);
+                entity.Property(p => p.SopInstanceUid).IsRequired().HasMaxLength(64);
+                entity.HasIndex(p => p.SopInstanceUid).IsUnique();
+                entity.Property(p => p.Status).HasConversion<MppsStatusValueConverter>().IsRequired().HasMaxLength(16);
+                entity.Property(p => p.ModalityAeTitle).IsRequired().HasMaxLength(16);
+
+                entity.HasOne(p => p.ImagingOrder)
+                    .WithMany(o => o.PerformedProcedureSteps)
+                    .HasForeignKey(p => p.ImagingOrderId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
         }
 
 

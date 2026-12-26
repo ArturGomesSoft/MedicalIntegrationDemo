@@ -39,5 +39,8 @@ namespace MedicalIntegrationDemo.Models
 
         // Scheduled procedure step identifier
         public string? ScheduledProcedureStepId { get; set; }
+
+        public ICollection<PerformedProcedureStep> PerformedProcedureSteps { get; set; } = new List<PerformedProcedureStep>();
+
     }
 }

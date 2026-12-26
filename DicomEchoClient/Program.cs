@@ -74,9 +74,107 @@ namespace DicomEchoClient
             // Send both requests
             await client.SendAsync();
 
+
+            // Create a unique MPPS SOP Instance UID
+            var mppsUid = DicomUID.Generate();
+
+            // Create an MPPS N-CREATE request
+            var nCreateRequest = new DicomNCreateRequest(
+                DicomUID.ModalityPerformedProcedureStep,
+                mppsUid)
+            {
+                Dataset = CreateMppsDataset()
+            };
+
+            // Handle the MPPS response
+            nCreateRequest.OnResponseReceived += (req, response) =>
+            {
+                Console.WriteLine(
+                    $"MPPS N-CREATE response: {response.Status}");
+            };
+
+            // Create a separate DICOM association for MPPS
+            var mppsClient = DicomClientFactory.Create(
+                "127.0.0.1",
+                11112,
+                false,
+                "CT_ROOM_1",
+                "MWL_SCP");
+
+            // Send the MPPS request
+            await mppsClient.AddRequestAsync(nCreateRequest);
+            await mppsClient.SendAsync();
+
+
+            //******************
+
+            // Create an N-SET request for the same MPPS instance
+            var nSetRequest = new DicomNSetRequest(
+                DicomUID.ModalityPerformedProcedureStep,
+                mppsUid)
+            {
+                Dataset = new DicomDataset
+                {
+                    { DicomTag.PerformedProcedureStepStatus, "COMPLETED" },
+                    { DicomTag.PerformedProcedureStepEndDate, DateTime.UtcNow.ToString("yyyyMMdd") },
+                    { DicomTag.PerformedProcedureStepEndTime, DateTime.UtcNow.ToString("HHmmss") }
+                }
+            };
+
+            // Handle the N-SET response
+            nSetRequest.OnResponseReceived += (req, response) =>
+            {
+                Console.WriteLine($"MPPS N-SET response: {response.Status}");
+            };
+
+            // Create a new DICOM association for N-SET
+            var nSetClient = DicomClientFactory.Create(
+                "127.0.0.1",
+                11112,
+                false,
+                "CT_ROOM_1",
+                "MWL_SCP");
+
+            // Send the N-SET request
+            await nSetClient.AddRequestAsync(nSetRequest);
+            await nSetClient.SendAsync();
+
+            //******************
+
+
             Console.WriteLine("DICOM tests completed.");
             Console.WriteLine("Press any key to exit...");
             Console.ReadKey();
         }
+
+        private static DicomDataset CreateMppsDataset()
+        {
+            // Identify the scheduled procedure selected from the worklist
+            var scheduledStep = new DicomDataset
+            {
+                { DicomTag.StudyInstanceUID, DicomUID.Generate().UID },
+                { DicomTag.AccessionNumber, "ACC000459" },
+                { DicomTag.RequestedProcedureID, "ORD000459" },
+                { DicomTag.ScheduledProcedureStepID, "SPS000459" }
+            };
+
+            // Create the MPPS dataset
+            var dataset = new DicomDataset
+            {
+                { DicomTag.PerformedStationAETitle, "CT_ROOM_1" },
+                { DicomTag.PerformedProcedureStepStartDate, "20261226" },
+                { DicomTag.PerformedProcedureStepStartTime, "100000" },
+                { DicomTag.PerformedProcedureStepStatus, "IN PROGRESS" },
+                { DicomTag.PerformedProcedureStepID, "PPS000459" }
+            };
+
+            // Link the performed procedure to the scheduled procedure
+            dataset.Add(new DicomSequence(
+                DicomTag.ScheduledStepAttributesSequence,
+                scheduledStep));
+
+            return dataset;
+        }
+
     }
 }

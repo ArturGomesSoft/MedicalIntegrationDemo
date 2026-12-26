@@ -68,7 +68,7 @@ namespace MedicalIntegrationDemo.Migrations
 
                     b.HasIndex("PatientId");
 
-                    b.ToTable("ImagingOrders");
+                    b.ToTable("ImagingOrders", (string)null);
                 });
 
             modelBuilder.Entity("MedicalIntegrationDemo.Models.Patient", b =>
@@ -106,7 +106,47 @@ namespace MedicalIntegrationDemo.Migrations
                     b.HasIndex("AssigningAuthority", "PatientIdentifier")
                         .IsUnique();
 
-                    b.ToTable("Patients");
+                    b.ToTable("Patients", (string)null);
+                });
+
+            modelBuilder.Entity("MedicalIntegrationDemo.Models.PerformedProcedureStep", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("CompletedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("ImagingOrderId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ModalityAeTitle")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SopInstanceUid")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("StartedAtUtc")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ImagingOrderId");
+
+                    b.HasIndex("SopInstanceUid")
+                        .IsUnique();
+
+                    b.ToTable("PerformedProcedureSteps", (string)null);
                 });
 
             modelBuilder.Entity("MedicalIntegrationDemo.Models.ProcessedHl7Message", b =>
@@ -146,7 +186,7 @@ namespace MedicalIntegrationDemo.Migrations
                     b.HasIndex("SendingApplication", "SendingFacility", "MessageControlId")
                         .IsUnique();
 
-                    b.ToTable("ProcessedHl7Messages");
+                    b.ToTable("ProcessedHl7Messages", (string)null);
                 });
 
             modelBuilder.Entity("MedicalIntegrationDemo.Models.ImagingOrder", b =>
@@ -158,6 +198,22 @@ namespace MedicalIntegrationDemo.Migrations
                         .IsRequired();
 
                     b.Navigation("Patient");
+                });
+
+            modelBuilder.Entity("MedicalIntegrationDemo.Models.PerformedProcedureStep", b =>
+                {
+                    b.HasOne("MedicalIntegrationDemo.Models.ImagingOrder", "ImagingOrder")
+                        .WithMany("PerformedProcedureSteps")
+                        .HasForeignKey("ImagingOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("ImagingOrder");
+                });
+
+            modelBuilder.Entity("MedicalIntegrationDemo.Models.ImagingOrder", b =>
+                {
+                    b.Navigation("PerformedProcedureSteps");
                 });
 
             modelBuilder.Entity("MedicalIntegrationDemo.Models.Patient", b =>

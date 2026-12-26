@@ -24,7 +24,7 @@ namespace DicomMwlServer
         public Task StartAsync(CancellationToken cancellationToken)
         {
             // Start the DICOM verification server
-            _server = _serverFactory.Create<DicomEchoService>(_options.Port);
+            _server = _serverFactory.Create<DicomServiceProvider>(_options.Port);
 
             _logger.LogInformation("DICOM C-ECHO server started on port {Port}", _options.Port);
 
