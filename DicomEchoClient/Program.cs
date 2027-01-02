@@ -89,8 +89,7 @@ namespace DicomEchoClient
             // Handle the MPPS response
             nCreateRequest.OnResponseReceived += (req, response) =>
             {
-                Console.WriteLine(
-                    $"MPPS N-CREATE response: {response.Status}");
+                Console.WriteLine($"MPPS N-CREATE response: {response.Status}");
             };
 
             // Create a separate DICOM association for MPPS
@@ -140,6 +139,31 @@ namespace DicomEchoClient
             await nSetClient.SendAsync();
 
             //******************
+
+            // Load an existing DICOM test file
+            //string dicomFilePath = @"D:\Development\MedicalIntegrationDemo\DicomStorage\studies\2.25.228939901328570022615937909011019530430\2.25.37180157940509865677214852935261302513\2.25.71530944196554384227576381789140158211.dcm";
+            string dicomFilePath = @"D:\Development\MedicalIntegrationDemo\DicomStorage\DicomTestFiles\2.25.71530944196554384227576381789140158211.dcm";
+            // Open a DICOM file
+            var dicomFile = await DicomFile.OpenAsync(dicomFilePath);
+            // Create a C-STORE request
+            var storeRequest = new DicomCStoreRequest(dicomFile);
+
+            storeRequest.OnResponseReceived += (req, response) =>
+            {
+                Console.WriteLine($"C-STORE response: {response.Status}");
+            };
+
+            // Create a separate DICOM client for C-STORE
+            var storeClient = DicomClientFactory.Create(
+                "127.0.0.1",
+                11112,
+                false,
+                "CT_ROOM_1",
+                "MWL_SCP");
+
+            // Send the DICOM instance
+            await storeClient.AddRequestAsync(storeRequest);
+            await storeClient.SendAsync();
 
 
             Console.WriteLine("DICOM tests completed.");

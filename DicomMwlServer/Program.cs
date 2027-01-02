@@ -34,10 +34,20 @@ namespace DicomMwlServer
 
             builder.Services.AddSingleton<MppsPersistenceService>();
 
+            builder.Services.AddSingleton<DicomStorageService>();
+
+            builder.Services
+                .AddOptions<DicomStorageOptions>()
+                .Bind(builder.Configuration.GetSection(DicomStorageOptions.SectionName))
+                .Validate(o => !string.IsNullOrWhiteSpace(o.RootPath) && Path.IsPathFullyQualified(o.RootPath), "DICOM storage path must be absolute")
+                .Validate(o => o.MaxInstanceSizeMB is >= 1 and <= 2048, "Maximum DICOM instance size must be between 1 and 2048 MB.")
+                .ValidateOnStart();
+
             using var host = builder.Build();
 
             // Initialize fo-dicom with the application's DI container
             DicomSetupBuilder.UseServiceProvider(host.Services);
+
 
             await host.RunAsync();
         }

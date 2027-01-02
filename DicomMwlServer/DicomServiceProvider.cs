@@ -10,23 +10,34 @@ using System.Text;
 
 namespace DicomMwlServer
 {
-    public class DicomServiceProvider : DicomService, IDicomServiceProvider, IDicomCEchoProvider, IDicomCFindProvider, IDicomNServiceProvider
+    public class DicomServiceProvider : DicomService, IDicomServiceProvider, IDicomCEchoProvider, IDicomCFindProvider, IDicomNServiceProvider, IDicomCStoreProvider
     {
         private readonly IDbContextFactory<RisDbContext> _dbContextFactory;
         private readonly MppsPersistenceService _mppsPersistenceService;
+        private readonly DicomStorageService _dicomStorageService;
 
         public DicomServiceProvider(INetworkStream stream,
                                 Encoding fallbackEncoding,
                                 ILogger logger,
                                 DicomServiceDependencies dependencies,
                                 IDbContextFactory<RisDbContext> dbContextFactory,
-                                MppsPersistenceService mppsPersistenceService
+                                MppsPersistenceService mppsPersistenceService,
+                                DicomStorageService dicomStorageService
                                 )
             : base(stream, fallbackEncoding, logger, dependencies)
         {
             _dbContextFactory = dbContextFactory;
             _mppsPersistenceService = mppsPersistenceService;
+            _dicomStorageService = dicomStorageService;
         }
+
+
+        // Supported transfer syntaxes for uncompressed DICOM images
+        private static readonly DicomTransferSyntax[] StorageTransferSyntaxes =
+        [
+            DicomTransferSyntax.ExplicitVRLittleEndian,
+            DicomTransferSyntax.ImplicitVRLittleEndian
+        ];
 
         public Task OnReceiveAssociationRequestAsync(DicomAssociation association)
         {
@@ -39,6 +50,17 @@ namespace DicomMwlServer
                 {
                     context.AcceptTransferSyntaxes(DicomTransferSyntax.ExplicitVRLittleEndian,
                                                    DicomTransferSyntax.ImplicitVRLittleEndian);
+                }
+                else if (context.AbstractSyntax == DicomUID.CTImageStorage ||
+                         context.AbstractSyntax == DicomUID.MRImageStorage ||
+                         context.AbstractSyntax == DicomUID.SecondaryCaptureImageStorage)
+                {
+                    // Accept selected image storage SOP Classes
+                    context.AcceptTransferSyntaxes(StorageTransferSyntaxes);
+                }
+                else
+                {
+                    context.SetResult(DicomPresentationContextResult.RejectAbstractSyntaxNotSupported);
                 }
             }
             return SendAssociationAcceptAsync(association);
@@ -353,5 +375,46 @@ namespace DicomMwlServer
             return new DicomNSetResponse(request, DicomStatus.Success);
         }
 
+        public async Task<DicomCStoreResponse> OnCStoreRequestAsync(DicomCStoreRequest request)
+        {
+            try
+            {
+                // Retrieve the received DICOM file
+                DicomFile dicomFile = request.File;
+
+                // Extract identifiers for logging
+                string studyUid = dicomFile.Dataset.GetSingleValue<string>(DicomTag.StudyInstanceUID);
+
+                string seriesUid = dicomFile.Dataset.GetSingleValue<string>(DicomTag.SeriesInstanceUID);
+
+                string instanceUid = dicomFile.Dataset.GetSingleValue<string>(DicomTag.SOPInstanceUID);
+
+                Logger.LogInformation("C-STORE received. Study: {StudyUid}, Series: {SeriesUid}, Instance: {InstanceUid}",
+                    studyUid, seriesUid, instanceUid);
+
+                // Persist the received DICOM instance
+                string filePath = await _dicomStorageService.SaveAsync(dicomFile);
+
+                Logger.LogInformation("DICOM instance saved to {FilePath}", filePath);
+
+                // Acknowledge successful storage
+                return new DicomCStoreResponse(request, DicomStatus.Success);
+            }
+            catch (Exception ex)
+            {
+                Logger.LogError(ex, "Failed to store the received DICOM instance.");
+
+                // Report a storage failure to the sending modality
+                return new DicomCStoreResponse(request, DicomStatus.ProcessingFailure);
+            }
+        }
+
+        public Task OnCStoreRequestExceptionAsync(string tempFileName, Exception e)
+        {
+            Logger.LogError(e, "C-STORE reception failed for temporary file {FileName}", tempFileName);
+
+            return Task.CompletedTask;
+        }
+   
     }
 }
